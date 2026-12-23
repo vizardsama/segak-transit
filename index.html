@@ -1674,6 +1674,7 @@
 
         /* --- DASHBOARD & CHARTS --- */
         function muatDataDashboard(force) {
+            if (!sesiSemasa) return;   // data awal belum dimuat
             if (!needDashboardRefresh && !force) { applyDashboardFilter(); return; }
             if (adaServer) {
                 const sesi = sesiSemasa;
