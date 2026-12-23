@@ -1,16 +1,139 @@
 /**
  * Fail: Code.gs
- * Fungsi Utama Backend untuk Sistem e-SegakTransit SK Fajar Harapan K9
+ * API untuk e-SegakTransit SK Fajar Harapan K9. Paparan (index.html) dihoskan di GitHub Pages.
+ *
+ * PIN TIDAK disimpan dalam fail ini. Tetapkan di Apps Script:
+ *   Project Settings > Script properties > PIN_GURU (sekurang-kurangnya 8 aksara)
+ *
+ * Nama fungsi yang berakhir dengan "_" adalah tertutup dan tidak boleh dipanggil dari luar.
+ * Semua permintaan mesti melalui doPost, yang menyemak token dahulu.
  */
 
-function doGet(e) {
-  return HtmlService.createHtmlOutputFromFile('index')
-      .setTitle('e-SegakTransit SK Fajar Harapan K9')
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL); 
+var TEMPOH_TOKEN_JAM = 12;
+var MAKS_PIN_SALAH = 10;
+var TEMPOH_KUNCI_SAAT = 600;
+var PIN_MIN = 8;
+
+function doGet() {
+  return ContentService.createTextOutput('API e-SegakTransit aktif.');
 }
 
-function getSessionsAndInitialData(sessionName) {
+function doPost(e) {
+  var hasil;
+  try {
+    var req = JSON.parse(e.postData.contents);
+    hasil = req.fn === 'login' ? login_(req.pin) : laksana_(req);
+  } catch (err) {
+    console.error(err);
+    hasil = { success: false, message: 'Permintaan tidak dapat diproses. Cuba sekali lagi.' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(hasil)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Senarai penuh fungsi yang boleh diminta oleh app. sesi = kedudukan nama sesi dalam args.
+function fungsiDibenarkan_() {
+  return {
+    getSessionsAndInitialData: { fn: getSessionsAndInitialData_, sesi: [0] },
+    getRekodByKelas: { fn: getRekodByKelas_, sesi: [1] },
+    getAllRekod: { fn: getAllRekod_, sesi: [0] },
+    getComparisonData: { fn: getComparisonData_, sesi: [0, 1] },
+    saveData: { fn: saveData_, sesi: [1], tulis: true },
+    simpanDataBerkelompok: { fn: simpanDataBerkelompok_, sesi: [1], tulis: true },
+    deleteRecord: { fn: deleteRecord_, sesi: [1], tulis: true }
+  };
+}
+
+function laksana_(req) {
+  if (!tokenSah_(req.token)) return { success: false, kod: 'AUTH', message: 'Sesi log masuk dah tamat. Masukkan PIN semula.' };
+
+  var senarai = fungsiDibenarkan_();
+  if (!Object.prototype.hasOwnProperty.call(senarai, req.fn)) return { success: false, message: 'Permintaan tidak dibenarkan.' };
+  var f = senarai[req.fn];
+  var args = bersihkan_(req.args || []);
+  for (var i = 0; i < f.sesi.length; i++) {
+    if (!sesiSah_(args[f.sesi[i]])) return { success: false, message: 'Sesi ujian tidak dijumpai.' };
+  }
+  if (!f.tulis) return f.fn.apply(null, args);
+
+  // Satu tulisan pada satu masa, supaya dua guru yang simpan serentak tidak menghasilkan baris berganda
+  var kunci = LockService.getScriptLock();
+  if (!kunci.tryLock(20000)) return { success: false, message: 'Sistem sedang sibuk. Cuba simpan sekali lagi.' };
+  try {
+    var hasil = f.fn.apply(null, args);
+    SpreadsheetApp.flush();
+    return hasil;
+  } finally {
+    kunci.releaseLock();
+  }
+}
+
+/* --- LOG MASUK --- */
+function pinGuru_() {
+  var pin = PropertiesService.getScriptProperties().getProperty('PIN_GURU') || '';
+  return pin.trim().length >= PIN_MIN ? pin.trim() : '';
+}
+
+function login_(pinDiisi) {
+  var pin = pinGuru_();
+  if (!pin) return { success: false, message: 'PIN_GURU belum ditetapkan dalam Script properties, atau kurang daripada ' + PIN_MIN + ' aksara.' };
+
+  var kunci = LockService.getScriptLock();
+  if (!kunci.tryLock(20000)) return { success: false, message: 'Sistem sedang sibuk. Cuba sekali lagi.' };
+  try {
+    var cache = CacheService.getScriptCache();
+    var salah = Number(cache.get('pin_salah') || 0);
+    if (salah >= MAKS_PIN_SALAH) return { success: false, message: 'Terlalu banyak cubaan PIN yang salah. Cuba lagi selepas 10 minit.' };
+    var betul = tandatangan_(String(pinDiisi === undefined || pinDiisi === null ? '' : pinDiisi).trim(), 'banding') === tandatangan_(pin, 'banding');
+    if (!betul) {
+      cache.put('pin_salah', String(salah + 1), TEMPOH_KUNCI_SAAT);
+      return { success: false, message: 'PIN tidak tepat.' };
+    }
+    cache.remove('pin_salah');
+  } finally {
+    kunci.releaseLock();
+  }
+  var tamat = String(Date.now() + TEMPOH_TOKEN_JAM * 3600 * 1000);
+  return { success: true, token: tamat + '.' + tandatangan_(tamat, 'token' + pin) };
+}
+
+// Token ditandatangani menggunakan PIN semasa, jadi menukar PIN akan membatalkan semua log masuk lama
+function tokenSah_(token) {
+  var pin = pinGuru_();
+  var bahagian = String(token || '').split('.');
+  if (!pin || bahagian.length !== 2 || !(Number(bahagian[0]) > Date.now())) return false;
+  return bahagian[1] === tandatangan_(bahagian[0], 'token' + pin);
+}
+
+function tandatangan_(teks, tujuan) {
+  var props = PropertiesService.getScriptProperties();
+  var rahsia = props.getProperty('RAHSIA_TOKEN');
+  if (!rahsia) {
+    rahsia = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('RAHSIA_TOKEN', rahsia);
+  }
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(teks, rahsia + tujuan));
+}
+
+/* --- SEMAKAN INPUT --- */
+function sesiSah_(nama) {
+  if (nama === undefined || nama === null || nama === '' || nama === 'Rekod Ujian') return true;
+  return typeof nama === 'string' && nama !== 'datamurid' && !!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nama);
+}
+
+// Halang teks daripada menjadi formula dalam Google Sheet
+function bersihkan_(v) {
+  if (typeof v === 'string') return /^[=+\-@]/.test(v) && isNaN(v) ? "'" + v : v;
+  if (Array.isArray(v)) return v.map(bersihkan_);
+  if (v && typeof v === 'object') {
+    var o = {};
+    Object.keys(v).forEach(function(k) { o[k] = bersihkan_(v[k]); });
+    return o;
+  }
+  return v;
+}
+
+/* --- DATA --- */
+function getSessionsAndInitialData_(sessionName) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     
@@ -129,7 +252,7 @@ function getSessionsAndInitialData(sessionName) {
   }
 }
 
-function checkAndCreateFolder() {
+function checkAndCreateFolder_() {
   var folderName = "Arkib Laporan e-SegakTransit"; 
   var folders = DriveApp.searchFolders("title = '" + folderName + "' and trashed = false");
   if (folders.hasNext()) return folders.next().getId();
@@ -137,7 +260,7 @@ function checkAndCreateFolder() {
 }
 
 // Gunakan parameter sesi ujian
-function getSheetForSession(ss, sessionName) {
+function getSheetForSession_(ss, sessionName) {
   var sName = sessionName || 'Rekod Ujian';
   var sheet = ss.getSheetByName(sName);
   if (!sheet) {
@@ -149,10 +272,10 @@ function getSheetForSession(ss, sessionName) {
   return sheet;
 }
 
-function saveData(formData, sessionName) {
+function saveData_(formData, sessionName) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = getSheetForSession(ss, sessionName);
+    var sheet = getSheetForSession_(ss, sessionName);
 
     var data = sheet.getDataRange().getValues();
     var mapRowIndex = {};
@@ -184,17 +307,17 @@ function saveData(formData, sessionName) {
       sheet.appendRow(rowData);
     }
     
-    checkAndCreateFolder();
+    checkAndCreateFolder_();
     return { success: true, message: 'Data Ujian berjaya direkodkan!' };
   } catch (error) {
     return { success: false, message: 'Gagal menyimpan: ' + error.toString() };
   }
 }
 
-function simpanDataBerkelompok(payload, sessionName) {
+function simpanDataBerkelompok_(payload, sessionName) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = getSheetForSession(ss, sessionName);
+    var sheet = getSheetForSession_(ss, sessionName);
 
     var data = sheet.getDataRange().getValues();
     var stesen = payload.stesen;
@@ -239,10 +362,10 @@ function simpanDataBerkelompok(payload, sessionName) {
   }
 }
 
-function getRekodByKelas(kelasStr, sessionName) {
+function getRekodByKelas_(kelasStr, sessionName) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = getSheetForSession(ss, sessionName);
+    var sheet = getSheetForSession_(ss, sessionName);
     var data = sheet.getDataRange().getDisplayValues();
     var result = [];
 
@@ -270,10 +393,10 @@ function getRekodByKelas(kelasStr, sessionName) {
 }
 
 // Fungsi asal untuk dapatkan satu sesi
-function getAllRekod(sessionName) {
+function getAllRekod_(sessionName) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = getSheetForSession(ss, sessionName);
+    var sheet = getSheetForSession_(ss, sessionName);
     var data = sheet.getDataRange().getDisplayValues();
     if(data.length > 0) data.shift();
     return { success: true, data: data };
@@ -283,7 +406,7 @@ function getAllRekod(sessionName) {
 }
 
 // FUNGSI BAHARU: Dapatkan data untuk DUA sesi untuk perbandingan
-function getComparisonData(session1, session2) {
+function getComparisonData_(session1, session2) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     
@@ -301,10 +424,10 @@ function getComparisonData(session1, session2) {
   }
 }
 
-function deleteRecord(payload, sessionName) {
+function deleteRecord_(payload, sessionName) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = getSheetForSession(ss, sessionName);
+    var sheet = getSheetForSession_(ss, sessionName);
     var data = sheet.getDataRange().getValues();
     var kelas = payload.kelas;
     var nama = payload.nama;

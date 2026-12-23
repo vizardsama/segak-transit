@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0b0d10">
+    <meta name="robots" content="noindex, nofollow">
     <title>e-SegakTransit SK Fajar Harapan K9</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -333,6 +334,16 @@
         .grade-key { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; }
         .grade-key b { display: block; font-size: 1.4rem; }
 
+        /* ---------- Log masuk ---------- */
+        .login { position: fixed; inset: 0; z-index: 3000; display: none; overflow-y: auto; background: var(--bg); padding: 20px; }
+        .login.show { display: flex; }
+        .login-kad { position: relative; overflow: hidden; width: 100%; max-width: 400px; margin: auto; padding: 24px; border-radius: var(--r-lg); border: 1px solid var(--stage-line); background: var(--stage); }
+        .login-kad .fig { height: 210px; margin: 0 0 18px auto; }
+        .login-kad h2 { font-size: 1.7rem; }
+        .login-kad p { margin: 4px 0 22px; font-weight: 500; }
+        .login-kad .field-label { color: var(--text); }
+        .login-mesej { min-height: 1.4em; margin: 8px 0 12px; font-size: 0.9rem; font-weight: 600; }
+
         /* ---------- Lapisan atas ---------- */
         .confirm-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.66); display: none; align-items: flex-end; justify-content: center; z-index: 2000; padding: 14px; }
         .confirm-overlay.show { display: flex; }
@@ -423,7 +434,8 @@
             <button class="rail-btn" data-tab="analisis"><i class="bi bi-bar-chart-fill"></i> Banding sesi</button>
             <button class="rail-btn" data-tab="panduan"><i class="bi bi-book-fill"></i> Panduan SEGAK</button>
         </nav>
-        <div class="small t-3 mt-auto px-2">&copy; 2026 Panitia PJPK</div>
+        <button class="rail-btn btn-keluar d-none mt-auto" onclick="logKeluar()"><i class="bi bi-box-arrow-right"></i> Log keluar</button>
+        <div class="small t-3 px-2 pt-2" id="railFoot">&copy; 2026 Panitia PJPK</div>
     </aside>
 
     <main class="app-main">
@@ -436,7 +448,7 @@
             </div>
             <button class="icon-btn" id="btnThemeToggle" onclick="toggleTheme()" aria-label="Tukar mod gelap atau cerah"><i class="bi bi-sun-fill"></i></button>
         </header>
-        <div class="demo-note" id="demoNote">Data contoh. Data sebenar muncul bila dibuka melalui Apps Script.</div>
+        <div class="demo-note" id="demoNote">Data contoh sahaja. App belum disambung ke Google Sheet, jadi rekod tak disimpan.</div>
 
         <!-- PAPAN PEMUKA -->
         <section class="view-pane active" id="view-dashboard">
@@ -474,6 +486,7 @@
                     <div class="panel-head"><h2>Murid direkod mengikut kelas</h2></div>
                     <div id="kelasBars"></div>
                 </div>
+                <button class="btn-line btn-keluar d-none d-lg-none" onclick="logKeluar()"><i class="bi bi-box-arrow-right"></i> Log keluar</button>
             </div>
         </section>
 
@@ -609,6 +622,18 @@
         <button class="nav-btn" data-tab="panduan"><i class="bi bi-book-fill"></i>Panduan</button>
     </nav>
 
+    <div class="login" id="loginSkrin" role="dialog" aria-modal="true" aria-labelledby="loginTajuk">
+        <form class="login-kad" id="loginForm">
+            <div class="fig fig-nadi" aria-hidden="true"></div>
+            <h2 class="wide" id="loginTajuk">e-SegakTransit</h2>
+            <p>SK Fajar Harapan K9</p>
+            <label class="field-label" for="pinInput">PIN guru</label>
+            <input type="password" class="field" id="pinInput" autocomplete="current-password" autocapitalize="off" aria-describedby="loginMesej">
+            <div class="login-mesej" id="loginMesej" role="alert"></div>
+            <button type="submit" class="btn-main w-100" id="btnLogin">Masuk</button>
+        </form>
+    </div>
+
     <div class="confirm-overlay" id="confirmOverlay" onclick="if(event.target===this) closeConfirmSheet()">
         <div class="confirm-sheet" role="dialog" aria-modal="true" aria-labelledby="cfTitle">
             <svg viewBox="0 0 100 100" aria-hidden="true"><g fill="#22c55e"><rect x="14" y="14" width="72" height="72" rx="14"/><rect x="14" y="14" width="72" height="72" rx="14" transform="rotate(30 50 50)"/><rect x="14" y="14" width="72" height="72" rx="14" transform="rotate(60 50 50)"/></g><path d="M33 51l12 12 23-25" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -631,7 +656,72 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        const isGAS = typeof google !== 'undefined' && google.script;
+        // Alamat web app Apps Script (berakhir dengan /exec). Jika kosong, app guna data contoh.
+        // PIN jangan sekali-kali ditulis di sini, fail ini boleh dibaca sesiapa.
+        const API_URL = '';
+        const adaServer = API_URL !== '';
+
+        let token = sessionStorage.getItem('segakToken') || '';
+
+        async function hantar(badan) {
+            // text/plain supaya browser tidak hantar preflight, yang tidak disokong Apps Script
+            const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(badan) });
+            if (!res.ok) throw new Error('Server tidak dapat dihubungi.');
+            return res.json();
+        }
+
+        // server(berjaya, gagal).namaFungsi(...args)
+        function server() {
+            let ok = () => {}, gagal = () => {};
+            const p = new Proxy({}, {
+                get: (_, nama) => {
+                    if (nama === 'withSuccessHandler') return f => { ok = f; return p; };
+                    if (nama === 'withFailureHandler') return f => { gagal = f; return p; };
+                    return (...args) => {
+                        hantar({ fn: nama, args, token }).then(r => {
+                            if (r && r.kod === 'AUTH') {
+                                token = '';
+                                gagal(new Error(r.message));   // pulihkan butang; data yang ditaip kekal
+                                if (window.Swal) Swal.close();
+                                const tulis = ['saveData', 'simpanDataBerkelompok', 'deleteRecord'].includes(nama);
+                                return tunjukLogin(r.message + (tulis ? ' Perubahan tadi belum disimpan.' : ''));
+                            }
+                            ok(r);
+                        }, () => gagal(new Error('Tidak dapat hubungi server. Semak internet dan cuba lagi.')));
+                    };
+                }
+            });
+            return p;
+        }
+
+        /* --- LOG MASUK --- */
+        function tunjukLogin(mesej) {
+            token = ''; sessionStorage.removeItem('segakToken');
+            document.getElementById('loginMesej').innerText = mesej || '';
+            document.getElementById('loginSkrin').classList.add('show');
+            document.getElementById('pinInput').focus();
+        }
+
+        async function logMasuk(e) {
+            e.preventDefault();
+            const input = document.getElementById('pinInput'), btn = document.getElementById('btnLogin'), msg = document.getElementById('loginMesej');
+            if (!input.value.trim()) { msg.innerText = 'Masukkan PIN dahulu.'; return; }
+            btn.disabled = true; btn.innerText = 'Menyemak'; msg.innerText = '';
+            try {
+                const r = await hantar({ fn: 'login', pin: input.value });
+                if (!r.success) { msg.innerText = r.message; input.select(); return; }
+                token = r.token; sessionStorage.setItem('segakToken', token);
+                input.value = '';
+                if (window.Swal) Swal.close();
+                document.getElementById('loginSkrin').classList.remove('show');
+                if (!senaraiKelas.length) loadInitialData(); else if (activeTabKey === 'dashboard') muatDataDashboard(true);
+            } catch (err) {
+                msg.innerText = 'Tidak dapat hubungi server. Semak internet dan cuba lagi.';
+            } finally { btn.disabled = false; btn.innerText = 'Masuk'; }
+        }
+
+        function logKeluar() { sessionStorage.removeItem('segakToken'); location.reload(); }
+
         const STESEN = {
             bmi: { nama: 'Ukuran badan', pendek: 'BMI', unit: '', nota: 'Tinggi dan berat',
                 langkah: ['Tanggalkan kasut dan kosongkan poket.', 'Berdiri tegak, pandang ke hadapan.', 'Catat tinggi (cm) dan berat (kg) kepada 0.1 unit.'],
@@ -653,7 +743,7 @@
         ];
         const GRED_TONE = { A: 'good', B: 'info', C: 'warn', D: 'high', E: 'bad' };
 
-        // Data contoh, hanya digunakan bila fail dibuka di luar Apps Script
+        // Data contoh, hanya digunakan bila API_URL kosong
         const DEMO = [
             ['t','TAHUN 4 DELIMA','AHMAD BIN ABU','Lelaki','10','142','41.0','20.3','Berat Badan Normal','78','18','19','38'],
             ['t','TAHUN 4 DELIMA','NUR AISYAH BINTI ALI','Perempuan','10','139','41.3','21.4','Berat Badan Normal','105','17','','30'],
@@ -1008,7 +1098,9 @@
             renderNormaGuide();
             switchTab('dashboard');
             pilihKadStesen('bmi');
-            loadInitialData();
+            document.getElementById('loginForm').addEventListener('submit', logMasuk);
+            document.querySelectorAll('.btn-keluar').forEach(b => b.classList.toggle('d-none', !adaServer));
+            if (adaServer && !token) tunjukLogin(); else loadInitialData();
 
             document.getElementById('segakForm').addEventListener('submit', (e) => { e.preventDefault(); submitData(); });
 
@@ -1071,14 +1163,15 @@
         }
 
         function tunjukRalatMuat(msg) {
+            if (adaServer && !token) return;   // skrin PIN sedang dipaparkan
             el('heroCountSub').innerText = 'Data tidak dapat dimuatkan';
             Swal.fire({ icon: 'error', title: 'Data tidak dapat dimuatkan', text: msg || 'Semak sambungan internet dan cuba lagi.', confirmButtonText: 'Cuba lagi' })
                 .then(r => { if (r.isConfirmed) loadInitialData(); });
         }
 
         function loadInitialData() {
-            if (isGAS) {
-                google.script.run.withSuccessHandler(res => {
+            if (adaServer) {
+                server().withSuccessHandler(res => {
                     if (!res || !res.success) return tunjukRalatMuat(res && res.message);
                     globalExistingRecords = res.existingRecords || {};
                     sesiSemasa = res.currentSession;
@@ -1104,7 +1197,7 @@
         }
 
         function muatSemulaSesi() {
-            if (!isGAS) return muatDataDashboard(true);
+            if (!adaServer) return muatDataDashboard(true);
             const s = sesiSemasa; sesiSemasa = ''; tukarSesi(s);
         }
 
@@ -1136,8 +1229,8 @@
             const sesiLama = sesiSemasa || newSession;
             const batalTukar = () => { sesiSemasa = sesiLama; el('globalSession').value = sesiLama; };
             Swal.fire({ title: 'Memuatkan sesi', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            if (isGAS) {
-                google.script.run.withSuccessHandler(res => {
+            if (adaServer) {
+                server().withSuccessHandler(res => {
                     if (res && res.success) {
                         sesiSemasa = res.currentSession;
                         globalExistingRecords = res.existingRecords || {};
@@ -1289,8 +1382,8 @@
                     else if (seterusnya && !isTH) seterusnya.querySelector('input').focus();
                 }, 180);
             };
-            if (isGAS) {
-                google.script.run.withSuccessHandler(r => { if (r && r.success) onOk(); else gagal(r && r.message); })
+            if (adaServer) {
+                server().withSuccessHandler(r => { if (r && r.success) onOk(); else gagal(r && r.message); })
                     .withFailureHandler(e => gagal(e.message))
                     .simpanDataBerkelompok({ stesen, kelas, rekod: rekodData }, sesiSemasa);
             } else setTimeout(onOk, 260);
@@ -1407,8 +1500,8 @@
                 resetForm();
             };
 
-            if (isGAS) {
-                google.script.run.withSuccessHandler(r => { if (r && r.success) onOk(); else { Swal.fire('Ralat', r.message, 'error'); resetFormState(); } })
+            if (adaServer) {
+                server().withSuccessHandler(r => { if (r && r.success) onOk(); else { Swal.fire('Ralat', r.message, 'error'); resetFormState(); } })
                     .withFailureHandler(e => { Swal.fire('Ralat', e.message, 'error'); resetFormState(); }).saveData(data, sesiSemasa);
             } else setTimeout(onOk, 400);
         }
@@ -1458,8 +1551,8 @@
             const list = document.getElementById('tableSemakanBody');
             if (!k) return;
             list.innerHTML = '<div class="empty"><span class="spinner-border" role="status" aria-label="Memuatkan"></span></div>';
-            if (isGAS) {
-                google.script.run.withSuccessHandler(r => renderTableSemakan(r, k)).withFailureHandler(e => { list.innerHTML = `<div class="empty"><b>Rekod tidak dapat dimuatkan</b>${esc(e.message || e)}</div>`; }).getRekodByKelas(k, sesiSemasa);
+            if (adaServer) {
+                server().withSuccessHandler(r => renderTableSemakan(r, k)).withFailureHandler(e => { list.innerHTML = `<div class="empty"><b>Rekod tidak dapat dimuatkan</b>${esc(e.message || e)}</div>`; }).getRekodByKelas(k, sesiSemasa);
             } else {
                 renderTableSemakan({ success: true, data: DEMO.filter(r => r[1] === k).map(keBarisRekod) }, k);
             }
@@ -1541,8 +1634,8 @@
                 showCancelButton: true, confirmButtonText: 'Ya, Padam', cancelButtonText: 'Batal'
             }).then(r => {
                 if (!r.isConfirmed) return;
-                if (isGAS) {
-                    google.script.run.withSuccessHandler(res => {
+                if (adaServer) {
+                    server().withSuccessHandler(res => {
                         if (res && res.success) {
                             showSportyToast(namaMurid, 'Rekod dipadam');
                             needDashboardRefresh = true;
@@ -1582,9 +1675,9 @@
         /* --- DASHBOARD & CHARTS --- */
         function muatDataDashboard(force) {
             if (!needDashboardRefresh && !force) { applyDashboardFilter(); return; }
-            if (isGAS) {
+            if (adaServer) {
                 const sesi = sesiSemasa;
-                google.script.run.withSuccessHandler(res => {
+                server().withSuccessHandler(res => {
                     if (sesi !== sesiSemasa) return;
                     if (!res || !res.success) return tunjukRalatMuat(res && res.message);
                     globalRekodData = semakStatusHelaian(res.data); needDashboardRefresh = false; applyDashboardFilter();
@@ -1648,8 +1741,8 @@
             if (s1 === s2) return Swal.fire('Perhatian', 'Pilih dua sesi berbeza untuk perbandingan.', 'warning');
             Swal.fire({ title: 'Membandingkan', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-            if (isGAS) {
-                google.script.run.withSuccessHandler(res => {
+            if (adaServer) {
+                server().withSuccessHandler(res => {
                     if (res && res.success) { cachedAna = { d1: res.data1, d2: res.data2, s1, s2 }; prosesCartaPerbandingan(res.data1, res.data2, s1, s2); Swal.close(); }
                     else Swal.fire('Ralat', res.message, 'error');
                 }).withFailureHandler(e => Swal.fire('Ralat', e.message, 'error')).getComparisonData(s1, s2);
