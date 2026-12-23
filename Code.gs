@@ -66,8 +66,8 @@ function getSessionsAndInitialData(sessionName) {
           }
         }
         
-        if (umur < 10) umur = 10;
-        if (umur > 17) umur = 17;
+        // SEGAK hanya untuk murid 10 hingga 17 tahun
+        if (umur < 10 || umur > 17) continue;
 
         if (!studentsByClass[kelas]) studentsByClass[kelas] = [];
         studentsByClass[kelas].push({ nama: nama, umur: umur.toString(), jantina: jantina });

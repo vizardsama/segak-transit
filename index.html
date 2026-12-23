@@ -1185,7 +1185,7 @@
 
         function hadBMI(umur, jantina) {
             const u = parseInt(umur);
-            return u && normaBMI[jantina] ? normaBMI[jantina][Math.max(10, Math.min(17, u))] : null;
+            return u && normaBMI[jantina] ? normaBMI[jantina][u] || null : null;
         }
 
         function kategoriBMI(bmi, umur, jantina) {
@@ -1466,7 +1466,7 @@
         }
 
         function computeGradeInfo(row) {
-            const u = String(Math.max(10, Math.min(17, parseInt(row[8]) || 10)));
+            const u = String(parseInt(row[8]));
             const skor = [['nadi', 4], ['tubi', 5], ['ringkuk', 6], ['jangkauan', 7]].map(([k, i]) => skorStesen(k, row[i], u, row[1]));
             if (row[3] === 'Tidak Hadir' || row[4] === 'TH' || row[5] === 'TH') return { gred: 'TH', js: '-', skor };
             const js = skor.reduce((a, b) => a + b, 0);
@@ -1687,7 +1687,7 @@
                     st.total++;
                     const sb = r[8] || '';
                     if (sb === 'Berat Badan Normal') st.bmi.n++; else if (sb === 'Kurang Berat Badan') st.bmi.k++; else if (sb === 'Berlebihan Berat Badan') st.bmi.l++; else if (sb === 'Obesiti') st.bmi.o++;
-                    const uk = Math.max(10, Math.min(17, parseInt(r[4]) || 10)).toString();
+                    const uk = String(parseInt(r[4]));
                     const n = normaSegak[uk] && normaSegak[uk][r[3]];
                     if (n && sb !== 'Tidak Hadir' && r[9] !== 'TH' && r[10] !== 'TH') {
                         const s1 = kiraSkor(r[9], n.nadi, false), s2 = kiraSkor(r[10], n.tubi, true), s3 = kiraSkor(r[11], n.ringkuk, true), s4 = kiraSkor(r[12], n.jangkauan, true);
