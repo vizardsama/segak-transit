@@ -273,6 +273,7 @@
         .bmi-read .wide { font-size: 2.7rem; line-height: 0.9; }
         .bmi-scale { position: relative; display: flex; gap: 3px; margin-top: 18px; }
         .bmi-scale > div:not(.needle) { height: 9px; border-radius: 4px; }
+        .bmi-scale.kosong > div:not(.needle) { background: var(--line-strong); }
         .bmi-labels span { min-width: 0; }
         .bmi-labels { display: flex; gap: 3px; margin-top: 7px; font-size: 0.76rem; color: var(--text-2); }
         .needle { position: absolute; top: -5px; width: 7px; height: 19px; border-radius: 4px; background: var(--text); border: 2px solid var(--surface); box-sizing: content-box; transform: translateX(-50%); opacity: 0; transition: left 0.25s ease-out; }
@@ -326,6 +327,9 @@
         .norma th:first-child { text-align: left; white-space: normal; font-weight: 600; padding-left: 0; }
         .norma td:last-child, .norma thead th:last-child { padding-right: 0; }
         .norma small { display: block; font-weight: 400; color: var(--text-2); }
+        .bmi-norma { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .bmi-norma > div { background: var(--raised); border-radius: var(--r-sm); padding: 10px 12px; font-size: 0.84rem; font-weight: 600; }
+        .bmi-norma b { display: block; font-size: 1rem; }
         .grade-key { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; }
         .grade-key b { display: block; font-size: 1.4rem; }
 
@@ -361,6 +365,7 @@
             .rec-act .btn-line { flex: none; }
             .chips { flex-wrap: wrap; margin: 0; padding: 3px 0; }
             .norma { font-size: 0.95rem; }
+            .bmi-norma { grid-template-columns: repeat(4, 1fr); }
         }
         @media (min-width: 700px) and (max-width: 1180px) { .rec { grid-template-columns: 56px 1fr auto; } .rec-stats { grid-column: 2 / -1; grid-row: 2; } }
         @media (min-width: 992px) {
@@ -517,7 +522,7 @@
                                 <div><label class="field-label" for="berat">Berat</label><div class="with-unit"><input type="number" inputmode="decimal" step="0.1" class="field item-segak" id="berat" oninput="calculateBMI()"><span>kg</span></div></div>
                             </div>
                             <div class="bmi-read"><div><div class="small t-2 mb-2">BMI</div><div class="wide num" id="bmiDisplay">-</div></div><b class="tone-none" id="statusBmiPill">Belum dikira</b></div>
-                            <!-- Skala 12 hingga 36, lebar ikut ambang 18.5 / 25 / 30 -->
+                            <!-- Lebar setiap bahagian ikut norma umur dan jantina (lukisSkalaBMI) -->
                             <div class="bmi-scale"><div class="fill-warn" style="flex:6.5"></div><div class="fill-good" style="flex:6.5"></div><div class="fill-high" style="flex:5"></div><div class="fill-bad" style="flex:6"></div><div class="needle" id="bmiNeedle"></div></div>
                             <div class="bmi-labels"><span style="flex:6.5">Kurang</span><span style="flex:6.5">Normal</span><span style="flex:5">Berlebihan</span><span style="flex:6">Obesiti</span></div>
                             <input type="hidden" id="bmi"><input type="hidden" id="statusBmi">
@@ -585,6 +590,8 @@
                     </div>
                     <div class="chips mb-3" id="normaAgeStrip"></div>
                     <div id="normaCardsContainer"></div>
+                    <h2 class="mt-4 mb-2" style="font-size:0.95rem">BMI</h2>
+                    <div class="bmi-norma" id="normaBmi"></div>
                     <div class="grade-key num small">
                         <div><b class="wide tone-good">A</b>18-20</div><div><b class="wide tone-info">B</b>14-17</div><div><b class="wide tone-warn">C</b>10-13</div><div><b class="wide tone-high">D</b>6-9</div><div><b class="wide tone-bad">E</b>4-5</div>
                     </div>
@@ -1169,9 +1176,33 @@
             return n && n[stesen] ? kiraSkor(nilai, n[stesen], stesen !== 'nadi') : 0;
         }
 
-        function kategoriBMI(bmi) {
-            return bmi < 18.5 ? 'Kurang Berat Badan' : bmi < 25 ? 'Berat Badan Normal' : bmi < 30 ? 'Berlebihan Berat Badan' : 'Obesiti';
+        // Norma BMI SEGAK (Panduan SEGAK, Jadual 1 dan 2, rujukan WHO 2007).
+        // [had atas susut, had atas normal, had atas berlebihan]; lebih daripada itu obesiti.
+        const normaBMI = {
+            'Lelaki': { '10': [13.6, 18.5, 21.4], '11': [14.0, 19.2, 22.5], '12': [14.4, 19.9, 23.6], '13': [14.8, 20.8, 24.8], '14': [15.4, 21.8, 25.9], '15': [15.9, 22.7, 27.0], '16': [16.4, 23.5, 27.9], '17': [16.8, 24.3, 28.6] },
+            'Perempuan': { '10': [13.4, 19.0, 22.6], '11': [13.8, 19.9, 23.7], '12': [14.3, 20.8, 25.0], '13': [14.8, 21.8, 26.2], '14': [15.3, 22.7, 27.3], '15': [15.8, 23.5, 28.2], '16': [16.1, 24.1, 28.9], '17': [16.3, 24.5, 29.3] }
+        };
+
+        function hadBMI(umur, jantina) {
+            const u = parseInt(umur);
+            return u && normaBMI[jantina] ? normaBMI[jantina][Math.max(10, Math.min(17, u))] : null;
         }
+
+        function kategoriBMI(bmi, umur, jantina) {
+            const h = hadBMI(umur, jantina), v = Math.round(parseFloat(bmi) * 10) / 10;
+            if (!h || isNaN(v)) return '';
+            return v <= h[0] ? 'Kurang Berat Badan' : v <= h[1] ? 'Berat Badan Normal' : v <= h[2] ? 'Berlebihan Berat Badan' : 'Obesiti';
+        }
+
+        // Rekod lama mungkin disimpan dengan ambang dewasa, jadi status dikira semula daripada nilai BMI.
+        function semakStatusBaris(rows, iBmi, iStatus, iJantina, iUmur) {
+            return (rows || []).map(r => {
+                const k = kategoriBMI(r[iBmi], r[iUmur], r[iJantina]);
+                if (!k) return r;
+                const baru = r.slice(); baru[iStatus] = k; return baru;
+            });
+        }
+        function semakStatusHelaian(rows) { return semakStatusBaris(rows, 7, 8, 3, 4); }
 
         // Papar skor / status BMI terus di sebelah nama semasa guru menaip
         function pratontonSkor(input) {
@@ -1179,7 +1210,7 @@
             let teks = `${row.dataset.umur} tahun`, tone = 't-2';
             if (stesen === 'bmi') {
                 const t = parseFloat(row.querySelector('.val-tinggi').value) / 100, b = parseFloat(row.querySelector('.val-berat').value);
-                if (t > 0.5 && b > 0) { const v = b / (t * t), k = kategoriBMI(v); teks = `BMI ${v.toFixed(1)}, ${k}`; tone = statusClass(k); }
+                if (t > 0.5 && b > 0) { const v = b / (t * t), k = kategoriBMI(v, row.dataset.umur, row.dataset.jantina); teks = `BMI ${v.toFixed(1)}, ${k}`; tone = statusClass(k); }
             } else {
                 const s = skorStesen(stesen, input.value, row.dataset.umur, row.dataset.jantina);
                 if (s) { teks = `Skor ${s} / 5`; tone = 'tone-' + ['bad', 'high', 'warn', 'info', 'good'][s - 1]; }
@@ -1229,7 +1260,7 @@
                 let status = isTH ? 'Tidak Hadir' : 'Obesiti', bmiStr = isTH ? 'TH' : '';
                 if (!isTH) {
                     const bmi = parseFloat(b) / Math.pow(parseFloat(t) / 100, 2); bmiStr = bmi.toFixed(1);
-                    status = kategoriBMI(bmi);
+                    status = kategoriBMI(bmi, umur, jantina);
                     detailStr = `BMI ${bmiStr}, ${status}`;
                 }
                 rekodData.push({ nama, jantina, umur, tinggi: t, berat: b, bmi: bmiStr, statusBmi: status });
@@ -1266,7 +1297,16 @@
         }
 
         /* --- BORANG INDIVIDU --- */
+        const SKALA_BMI = [10, 34];
+        function lukisSkalaBMI() {
+            const h = hadBMI(el('umur').value, el('jantina').value), titik = [SKALA_BMI[0], ...(h || [16, 22, 28]), SKALA_BMI[1]];
+            const lebar = [0, 1, 2, 3].map(i => titik[i + 1] - titik[i]);
+            ['.bmi-scale > div:not(.needle)', '.bmi-labels span'].forEach(q => document.querySelectorAll(q).forEach((x, i) => { x.style.flex = lebar[i]; }));
+            document.querySelector('.bmi-scale').classList.toggle('kosong', !h);
+        }
+
         function calculateBMI() {
+            lukisSkalaBMI();
             if (document.getElementById('checkTH').checked) return;
             const t = parseFloat(document.getElementById('tinggi').value) / 100;
             const b = parseFloat(document.getElementById('berat').value);
@@ -1276,11 +1316,9 @@
             if (t > 0 && b > 0) {
                 const bmi = b / (t * t), txt = bmi.toFixed(1);
                 bmiEl.value = txt; disp.innerText = txt;
-                const status = kategoriBMI(bmi);
-                stEl.value = status; pill.className = statusClass(status); pill.innerText = status;
-                // Map BMI 12..36 across 0..100%
-                const pct = Math.max(4, Math.min(96, ((bmi - 12) / (36 - 12)) * 100));
-                needle.style.left = pct + '%'; needle.style.opacity = '1';
+                const status = kategoriBMI(bmi, el('umur').value, el('jantina').value);
+                stEl.value = status; pill.className = statusClass(status); pill.innerText = status || 'Pilih umur dan jantina';
+                needle.style.left = Math.max(1, Math.min(99, (bmi - SKALA_BMI[0]) / (SKALA_BMI[1] - SKALA_BMI[0]) * 100)) + '%'; needle.style.opacity = '1';
             } else {
                 bmiEl.value = ''; stEl.value = ''; disp.innerText = '-';
                 pill.className = 'tone-none'; pill.innerText = 'Belum dikira';
@@ -1291,6 +1329,7 @@
         function updateLiveScore() {
             const big = el('liveScorePreview'), sub = el('liveScoreSub');
             big.className = '';
+            calculateBMI();
             if (el('checkTH').checked) { big.innerText = 'TH'; sub.innerText = 'Tidak hadir'; return; }
             const j = el('jantina').value, u = el('umur').value;
             const skor = ['naikTurunBangku', 'tekanTubi', 'ringkukTubi', 'jangkauan'].map((id, i) => skorStesen(['nadi', 'tubi', 'ringkuk', 'jangkauan'][i], el(id).value, u, j));
@@ -1438,7 +1477,7 @@
         function renderTableSemakan(res, namaKelas) {
             if (namaKelas !== document.getElementById('filterKelas').value) return;
             if (!res || !res.success) { el('tableSemakanBody').innerHTML = `<div class="empty"><b>Rekod tidak dapat dimuatkan</b>${esc(res && res.message)}</div>`; return; }
-            currentSemakanData = (res && res.success && res.data) ? res.data : [];
+            currentSemakanData = semakStatusBaris(res.data, 2, 3, 1, 8);
             currentSemakanKelas = namaKelas;
             filterSemakanCards();
         }
@@ -1548,9 +1587,9 @@
                 google.script.run.withSuccessHandler(res => {
                     if (sesi !== sesiSemasa) return;
                     if (!res || !res.success) return tunjukRalatMuat(res && res.message);
-                    globalRekodData = res.data || []; needDashboardRefresh = false; applyDashboardFilter();
+                    globalRekodData = semakStatusHelaian(res.data); needDashboardRefresh = false; applyDashboardFilter();
                 }).withFailureHandler(e => tunjukRalatMuat(e.message)).getAllRekod(sesi);
-            } else { globalRekodData = DEMO; needDashboardRefresh = false; applyDashboardFilter(); }
+            } else { globalRekodData = semakStatusHelaian(DEMO); needDashboardRefresh = false; applyDashboardFilter(); }
         }
 
 
@@ -1634,6 +1673,7 @@
         }
 
         function prosesCartaPerbandingan(data1, data2, tajuk1, tajuk2) {
+            data1 = semakStatusHelaian(data1); data2 = semakStatusHelaian(data2);
             document.getElementById('mesejSilaBanding').classList.add('d-none');
             document.getElementById('ruangPerbandingan').classList.remove('d-none');
             document.getElementById('anaScoreboard').classList.remove('d-none');
@@ -1733,6 +1773,9 @@
                 return `<tr><th scope="row">${t}<small>${STESEN[k].unit}</small></th>${v.map(x => `<td class="num">${x}</td>`).join('')}</tr>`;
             }).join('');
             el('normaCardsContainer').innerHTML = `<table class="norma"><thead><tr><th>Skor</th>${[5, 4, 3, 2, 1].map(s => `<th scope="col">${s}</th>`).join('')}</tr></thead><tbody>${baris}</tbody></table>`;
+            const b = normaBMI[normaJantinaAktif][normaUmurAktif], t = (v, d) => (v + (d || 0)).toFixed(1);
+            el('normaBmi').innerHTML = [['Kurang', 'warn', `≤${t(b[0])}`], ['Normal', 'good', `${t(b[0], 0.1)}-${t(b[1])}`], ['Berlebihan', 'high', `${t(b[1], 0.1)}-${t(b[2])}`], ['Obesiti', 'bad', `>${t(b[2])}`]]
+                .map(x => `<div><span class="tone-${x[1]}">${x[0]}</span><b class="num">${x[2]}</b></div>`).join('');
             el('guideList').innerHTML = Object.keys(STESEN).map(k => `<article class="guide"><div class="guide-art" aria-hidden="true">${ADA_FIG(k)}</div><div class="guide-body"><h2>${STESEN[k].nama}</h2><p>${STESEN[k].panduan}</p><button class="btn-line" onclick="jumpToStation('${k}')">${STESEN[k].buka}</button></div></article>`).join('');
         }
     </script>
