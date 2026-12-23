@@ -67,6 +67,26 @@ function laksana_(req) {
   }
 }
 
+/* --- PERSEDIAAN SHEET BARU --- */
+// Jalankan SEKALI dari editor Apps Script (pilih sediaSheet > Run). Tidak memadam apa-apa data sedia ada.
+function sediaSheet() {
+  var NAMA_SESI = ['SEGAK 1 2027', 'SEGAK 2 2027'];
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone(Session.getScriptTimeZone());
+
+  var murid = ss.getSheetByName('datamurid');
+  if (!murid) {
+    var pertama = ss.getSheets()[0];
+    murid = pertama.getLastRow() === 0 ? pertama.setName('datamurid') : ss.insertSheet('datamurid');
+  }
+  if (murid.getLastRow() === 0) {
+    murid.appendRow(['Nama Murid', 'Tarikh Lahir', 'Tahun / Tingkatan', 'Nama Kelas', 'Jantina']);
+    murid.getRange('A1:E1').setFontWeight('bold');
+    murid.setFrozenRows(1);
+  }
+  NAMA_SESI.forEach(function(nama) { getSheetForSession_(ss, nama).setFrozenRows(1); });
+}
+
 /* --- LOG MASUK --- */
 function pinGuru_() {
   var pin = PropertiesService.getScriptProperties().getProperty('PIN_GURU') || '';
@@ -265,6 +285,8 @@ function getSheetForSession_(ss, sessionName) {
   var sheet = ss.getSheetByName(sName);
   if (!sheet) {
     sheet = ss.insertSheet(sName);
+  }
+  if (sheet.getLastRow() === 0) {   // tab baru atau tab kosong yang dicipta sendiri
     var headers = ['Timestamp', 'Kelas', 'Nama Murid', 'Jantina', 'Umur', 'Tinggi (cm)', 'Berat (kg)', 'BMI', 'Status BMI', 'Naik Turun Bangku', 'Tekan Tubi', 'Ringkuk Tubi Separa', 'Jangkauan Melunjur'];
     sheet.appendRow(headers);
     sheet.getRange("A1:M1").setFontWeight("bold");
