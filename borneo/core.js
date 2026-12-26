@@ -12,7 +12,8 @@
   // 1 km sebenar = 60 m dalam game. Ketinggian sebenar dibahagi 8.
   const M_PER_KM = 60, ALT = 8;
   // Jarak ialah anggaran jalan raya, bukan data ukur.
-  const TOWNS = [
+  const mkTowns = l => l.map(t => ({ ...t, z: t.km * M_PER_KM }));
+  const PAN_TOWNS = mkTowns([
     { id: 'kk', name: 'Kota Kinabalu', km: 0, lon: 116.07, lat: 5.98 },
     { id: 'tamparuli', name: 'Tamparuli', km: 33, lon: 116.27, lat: 6.13 },
     { id: 'kundasang', name: 'Kundasang', km: 92, lon: 116.58, lat: 5.98 },
@@ -23,12 +24,17 @@
     { id: 'lahaddatu', name: 'Lahad Datu', km: 403, lon: 118.33, lat: 5.03 },
     { id: 'kunak', name: 'Kunak', km: 465, lon: 118.25, lat: 4.68 },
     { id: 'tawau', name: 'Tawau', km: 550, lon: 117.89, lat: 4.25 }
-  ].map(t => ({ ...t, z: t.km * M_PER_KM }));
+  ]);
+  const CROCKER_TOWNS = mkTowns([
+    { id: 'kk', name: 'Kota Kinabalu', km: 0, lon: 116.07, lat: 5.98 }, { id: 'papar', name: 'Papar', km: 36, lon: 115.96, lat: 5.73 },
+    { id: 'kimanis', name: 'Kimanis', km: 47, lon: 115.93, lat: 5.6 }, { id: 'keningau', name: 'Keningau', km: 100, lon: 116.16, lat: 5.34 }
+  ]);
+  let TOWNS = PAN_TOWNS;
   const town = id => TOWNS.find(t => t.id === id);
-  const KM_MAX = 550, Z_END = KM_MAX * M_PER_KM, Z_MIN = -480, Z_MAX = Z_END + 480;
+  const Z_MIN = -480; let KM_MAX = 550, Z_END = KM_MAX * M_PER_KM, Z_MAX = Z_END + 480;
 
   // km, altitud sebenar (m), bukit, lekuk jalan, cerun sisi, pantai
-  const KEYS = [
+  const PAN_KEYS = [
     [-20, 15, 4, .12, 0, 1], [9, 15, 6, .15, 0, 1], [16, 25, 30, .25, 0, 0], [33, 30, 34, .3, 0, 0],
     [42, 140, 60, .75, .4, 0], [60, 700, 70, 1, 1, 0], [80, 1250, 70, 1, 1, 0], [92, 1500, 46, .55, .7, 0],
     [99, 1050, 60, .9, .8, 0], [107, 560, 40, .3, .1, 0], [122, 500, 55, .5, .2, 0], [150, 320, 60, .7, .4, 0],
@@ -36,12 +42,19 @@
     [360, 90, 34, .4, .1, 0], [403, 40, 20, .25, 0, 0], [440, 90, 38, .45, .2, 0], [465, 50, 26, .3, 0, 0],
     [510, 110, 40, .45, .2, 0], [536, 25, 14, .2, 0, 0], [545, 15, 5, .12, 0, 1], [580, 15, 4, .12, 0, 1]
   ];
+  // Puncak jalan Kimanis-Keningau 1,371 m (Wikipedia); titik lain anggaran.
+  const CROCKER_KEYS = [
+    [-20, 15, 4, .12, 0, 1], [9, 15, 6, .15, 0, 1], [18, 20, 14, .25, 0, .5], [36, 15, 14, .2, 0, 0], [47, 20, 22, .3, 0, 0], [52, 60, 60, .8, .6, 0],
+    [60, 560, 74, 1, 1, 0], [72, 1371, 70, 1.05, 1, 0], [78, 1180, 70, 1, 1, 0], [90, 430, 60, .85, .8, 0], [96, 300, 30, .35, .1, 0], [100, 290, 16, .2, 0, 0], [130, 290, 16, .2, 0, 0]
+  ];
+  let KEYS = PAN_KEYS, route = 'pan', SEA = 1;                         // SEA: +1 laut di kiri, -1 di kanan (arah pergi)
   function profile(km) {
     let i = 0; while (i < KEYS.length - 2 && km > KEYS[i + 1][0]) i++;
     const a = KEYS[i], b = KEYS[i + 1], q = clamp((km - a[0]) / (b[0] - a[0]), 0, 1), t = smooth(q);
     return { alt: lerp(a[1], b[1], lerp(q, t, .35)), amp: lerp(a[2], b[2], t), curve: lerp(a[3], b[3], t), side: lerp(a[4], b[4], t), coast: lerp(a[5], b[5], t) };
   }
   function biome(km) {
+    if (route === 'crocker') return km < 8 ? 'bandar' : km < 51 ? 'kampung' : km < 92 ? 'hutan' : 'sawah';
     if (km < 11) return 'bandar';
     if (km < 45) return 'kampung';
     if (km < 84) return 'hutan';
@@ -52,18 +65,32 @@
     return 'bandar';
   }
   const REGION = { bandar: 'Pesisir', kampung: 'Kampung & sungai', hutan: 'Hutan hujan', tanahtinggi: 'Tanah tinggi', sawah: 'Lembah sawah', sawit: 'Ladang sawit' };
-  const BRIDGES = [{ km: 31, name: 'Sungai Tamparuli' }, { km: 141, name: 'Jambatan hutan' }, { km: 228, name: 'Jambatan lembah' }, { km: 324, name: 'Sungai Kinabatangan' }, { km: 430, name: 'Jambatan ladang' }].map(b => ({ ...b, z: b.km * M_PER_KM, half: b.km === 324 ? 46 : 26 }));
-  const LANDMARKS = [
+  const mkBridges = l => l.map(b => ({ ...b, z: b.km * M_PER_KM, half: b.km === 324 ? 46 : 26 }));
+  const PAN_BRIDGES = mkBridges([{ km: 31, name: 'Sungai Tamparuli' }, { km: 141, name: 'Jambatan hutan' }, { km: 228, name: 'Jambatan lembah' }, { km: 324, name: 'Sungai Kinabatangan' }, { km: 430, name: 'Jambatan ladang' }]), CROCKER_BRIDGES = mkBridges([{ km: 41, name: 'Sungai Papar' }]);
+  let BRIDGES = PAN_BRIDGES;
+  const PAN_MARKS = [
     { id: 'pantai', km: 4, name: 'Pesisir Kota Kinabalu' }, { id: 'tamparuli', km: 31, name: 'Jambatan Tamparuli' },
     { id: 'aki', km: 72, name: 'Pemandangan Aki Nabalu' }, { id: 'sayur', km: 89, name: 'Gerai sayur Kundasang' },
     { id: 'sawah', km: 114, name: 'Lembah Ranau' }, { id: 'hutan', km: 170, name: 'Hutan hujan Telupid' },
     { id: 'sungai', km: 324, name: 'Sungai Kinabatangan' }, { id: 'sawit', km: 370, name: 'Lautan sawit' }, { id: 'tawau', km: 546, name: 'Pesisir Tawau' }
   ];
+  const CROCKER_MARKS = [{ id: 'papar', km: 41, name: 'Sungai Papar' }, { id: 'crocker', km: 72, name: 'Puncak Banjaran Crocker' }, { id: 'keningau', km: 95, name: 'Lembah Keningau' }];
+  let LANDMARKS = PAN_MARKS; const ALL_MARKS = [...PAN_MARKS, ...CROCKER_MARKS];
 
   /* Jalan ialah x = X(z). Kecerunan dX/dz terhad, jadi jalan tak pernah bersilang dan carian titik terdekat ialah O(1). */
-  const DZ = 4, T0 = Z_MIN - 1600, N = Math.ceil((Z_MAX + 1600 - T0) / DZ) + 1;
-  const TX = new Float64Array(N), TY = new Float64Array(N), TM = new Float64Array(N), TS = new Float64Array(N);
-  (function build() {
+  const DZ = 4, T0 = Z_MIN - 1600; let N, TX, TY, TM, TS;
+  const ROUTES = {
+    pan: { name: 'Lebuh raya ke Tawau', towns: PAN_TOWNS, keys: PAN_KEYS, bridges: PAN_BRIDGES, marks: PAN_MARKS, sea: 1, fog: [76, 86, 109, 120], slow: [45, 108], bad: [110, 440] },
+    crocker: { name: 'Banjaran Crocker ke Keningau', towns: CROCKER_TOWNS, keys: CROCKER_KEYS, bridges: CROCKER_BRIDGES, marks: CROCKER_MARKS, sea: -1, fog: [54, 62, 84, 92], slow: [50, 93], bad: [52, 92] }
+  };
+  function use(id) {
+    const r = ROUTES[id] || ROUTES.pan; route = ROUTES[id] ? id : 'pan'; TOWNS = r.towns; KEYS = r.keys; BRIDGES = r.bridges; LANDMARKS = r.marks; SEA = r.sea;
+    KM_MAX = TOWNS[TOWNS.length - 1].km; Z_END = KM_MAX * M_PER_KM; Z_MAX = Z_END + 480;
+    if (!r.t) r.t = build(); ({ N, TX, TY, TM, TS } = r.t);
+  }
+  const within = (id, fn) => { const old = route; use(id); try { return fn(); } finally { use(old); } };
+  function build() {
+    const N = Math.ceil((Z_MAX + 1600 - T0) / DZ) + 1, TX = new Float64Array(N), TY = new Float64Array(N), TM = new Float64Array(N), TS = new Float64Array(N);
     for (let i = 0; i < N; i++) {
       const z = T0 + i * DZ, p = profile(z / M_PER_KM);
       let near = 1e9; for (const t of TOWNS) near = Math.min(near, Math.abs(z - t.z));
@@ -73,7 +100,9 @@
       TY[i] = p.alt / ALT + (1 - p.coast) * 1.6 * Math.sin(z / 95) * smooth((near - 60) / 160);
       if (i) { TX[i] = TX[i - 1] + (TM[i] + TM[i - 1]) / 2 * DZ; TS[i] = TS[i - 1] + Math.hypot(DZ, TX[i] - TX[i - 1]); }
     }
-  })();
+    return { N, TX, TY, TM, TS };
+  }
+  use('pan');
   const at = (T, z) => { const f = clamp((z - T0) / DZ, 0, N - 1.001), i = f | 0; return T[i] + (T[i + 1] - T[i]) * (f - i); };
   const roadX = z => at(TX, z), roadY = z => at(TY, z), roadM = z => at(TM, z), roadS = z => at(TS, z);
   const roadHead = z => Math.atan(roadM(z));                       // 0 = arah +z, positif = ke +x (kiri pemandu)
@@ -94,14 +123,21 @@
     const t = smooth((a - 8 - tf * 26) / 85);
     let h = y - .22 + t * (fbm(x * .0085, z * .0085) - .33) * p.amp * 1.5;
     h -= p.side * Math.sign(d) * clamp(a - 8 - tf * 24, 0, 170) * .42 * (1 - tf * .5);   // kiri menurun, kanan mendaki
-    if (p.coast > 0 && d > 0) h = lerp(h, y - .22 - clamp(a - 30, 0, 60) * .14, p.coast);
+    if (p.coast > 0 && d * SEA > 0) h = lerp(h, y - .22 - clamp(a - 30, 0, 60) * .14, p.coast);
     for (const b of BRIDGES) { const q = Math.abs(z - b.z); if (q < b.half + 26) h = lerp(h, Math.min(h, y - 7.5), 1 - smooth((q - b.half + 4) / 26)); }
     return h;
   }
   const bridgeAt = z => BRIDGES.find(b => Math.abs(z - b.z) < b.half + 6);
   const railAt = z => { if (bridgeAt(z)) return true; return profile(z / M_PER_KM).side > .35 && townFactor(z) < .05; };
   const edgeLimit = (z, sign) => railAt(z) && (sign > 0 || bridgeAt(z)) ? 5.5 : 14;
-  const speedLimit = z => { const k = z / M_PER_KM; for (const t of TOWNS) if (Math.abs(z - t.z) < 170) return 50; return k > 45 && k < 104 ? 60 : 90; };
+  const speedLimit = z => { const k = z / M_PER_KM; for (const t of TOWNS) if (Math.abs(z - t.z) < 170) return 50; const q = ROUTES[route].slow; return k > q[0] && k < q[1] ? 60 : 90; };
+  const coastal = z => { const k = z / M_PER_KM; return Math.max(profile(k - 14).coast, profile(k).coast, profile(k + 14).coast) > .02; };
+  /* Kabus tanah tinggi, 0..1. Paling tebal pagi, petang dan waktu hujan; berkelompok supaya ada tempat jarak pandang terbuka sikit. */
+  function fogAt(z, minutes, rain = 0) {
+    const f = ROUTES[route].fog, k = z / M_PER_KM, band = smooth((k - f[0]) / (f[1] - f[0])) * (1 - smooth((k - f[2]) / (f[3] - f[2]))); if (band <= 0) return 0;
+    const h = minutes / 60 % 24, time = Math.max(.62, 1 - smooth((h - 8.5) / 2.5), smooth((h - 15) / 2)), bank = lerp(.72, 1.08, noise(z / 210, 7 + Math.floor(minutes / 240)));
+    return clamp(band * Math.max(time, rain * .95) * bank, 0, 1);
+  }
 
   /* Lubang datang berkelompok pada tempat tetap, supaya pemain boleh hafal.
      Setiap kelompok ada satu laluan selamat selebar kereta, kadang-kadang di lorong bertentangan. */
@@ -109,7 +145,7 @@
   function holeCluster(i) {
     const z = (i + .15 + hash(i, 3) * .3) * HOLE_CELL, km = z / M_PER_KM;
     if (km < 1 || km > KM_MAX - 1 || townFactor(z) > .02 || townFactor(z + 24) > .02 || bridgeAt(z) || bridgeAt(z + 24)) return null;
-    const bad = km > 110 && km < 440, q = hash(i, 7); if (q > (bad ? .85 : .58)) return null;
+    const w = ROUTES[route].bad, bad = km > w[0] && km < w[1], q = hash(i, 7); if (q > (bad ? .85 : .58)) return null;
     const n = 1 + Math.floor(hash(i, 17) * (bad ? 8 : 4)), gap = lerp(-2.9, 2.9, hash(i, 19)), holes = [];
     for (let k = 0; k < n; k++) { const r = lerp(.4, 1.05, hash(i * 9 + k, 13)), d = lerp(-4.1, 4.1, hash(i * 9 + k, 11)); if (Math.abs(d - gap) > r + SAFE) holes.push({ id: i * 9 + k, z: z + hash(i * 9 + k, 23) * 22, d, r }); }
     return holes.length ? { i, z, gap, holes, bad: holes.length >= 4 } : null;
@@ -182,6 +218,7 @@
   }
 
   const GOODS = {
+    papar: [['Kelapa', .1], ['Kuih cincin', .5]], kimanis: [['Ikan segar', .7], ['Alat ganti', .2]], keningau: [['Beras', .1], ['Getah', .1], ['Sayur segar', .6]],
     kk: [['Barang runcit', .2], ['Bungkusan kurier', .3], ['Pelancong', .6]], tamparuli: [['Durian', .3], ['Tuhau', .4], ['Barang tamu', .3]],
     kundasang: [['Sayur segar', .6], ['Strawberi', .9], ['Bunga', .8]], ranau: [['Teh', .2], ['Beras bukit', .1], ['Buah-buahan', .5]],
     telupid: [['Madu lebah', .6], ['Alat ganti', .2]], batu32: [['Makanan laut', .7], ['Barang kilang', .2]],
@@ -197,10 +234,12 @@
     while (out.length < 3 && pool.length) {
       const t = pool.splice(Math.floor(rand() * pool.length), 1)[0], km = Math.abs(t.km - o.km), g = GOODS[from][Math.floor(rand() * GOODS[from].length)];
       const urgent = rand() < .3, len = Math.abs(roadS(t.z) - roadS(o.z));
-      out.push({ from, to: t.id, goods: g[0], fragile: g[1], km, urgent, time: Math.round(len / (urgent ? 16 : 12.5) + 30), pay: Math.round((22 + km * 1.05) * (1 + g[1] * .35) * (urgent ? 1.35 : 1) * cap) });
+      out.push({ route, from, to: t.id, goods: g[0], fragile: g[1], km, urgent, time: Math.round(len / (urgent ? 16 : 12.5) + 30), pay: Math.round((22 + km * 1.05) * (1 + g[1] * .35) * (urgent ? 1.35 : 1) * cap) });
     }
     return out.sort((a, b) => a.km - b.km);
   }
+  // Di Kota Kinabalu ada kerja untuk kedua-dua laluan.
+  const jobsAt = (from, level, cap, rand) => from !== 'kk' ? jobs(from, level, cap, rand) : ['pan', 'crocker'].flatMap(r => within(r, () => jobs(from, level, cap, rand).slice(0, 2)));
   function settle(job, left, cargo) {
     const late = left < 0 ? clamp(1 + left / job.time, .4, 1) : 1, bonus = left > 0 ? Math.round(job.pay * .2 * clamp(left / job.time * 2, 0, 1)) : 0;
     const base = Math.round(job.pay * late * lerp(.3, 1, cargo / 100));
@@ -214,13 +253,14 @@
     const owned = (Array.isArray(r.owned) ? r.owned : []).filter(v => VEHICLES[v]); if (!owned.includes('sedan')) owned.unshift('sedan');
     const ups = {}; for (const v of owned) { ups[v] = {}; for (const u in UPGRADES) ups[v][u] = Math.round(num(r.ups?.[v]?.[u], 0, 0, UP_MAX)); }
     const car = owned.includes(r.car) ? r.car : 'sedan';
-    const j = r.job, ok = j && town(j.to) && town(j.from) && [j.pay, j.time, j.km, j.fragile, j.left, j.cargo].every(Number.isFinite);
+    const rt = ROUTES[r.route] ? r.route : 'pan', zMax = within(rt, () => Z_MAX);
+    const j = r.job, town = id => ROUTES[rt].towns.find(t => t.id === id), ok = j && town(j.to) && town(j.from) && [j.pay, j.time, j.km, j.fragile, j.left, j.cargo].every(Number.isFinite);
     return {
       money: num(r.money, 120, 0, 1e9), xp: num(r.xp, 0, 0, 1e9), car, owned, ups, fuel: num(r.fuel, spec(car, ups[car]).tank, 0, spec(car, ups[car]).tank), cond: num(r.cond, 100, 0, 100),
-      z: num(r.z, 0, Z_MIN, Z_MAX), dir: r.dir === -1 ? -1 : 1, minutes: num(r.minutes, 405, 0, 1e9), km: num(r.km, 0, 0, 1e9), done: num(r.done, 0, 0, 1e9), played: r.played === true,
-      seen: (Array.isArray(r.seen) ? r.seen : []).filter(i => LANDMARKS.some(l => l.id === i)), job: ok ? { ...j, goods: String(j.goods).slice(0, 40), urgent: !!j.urgent } : null,
+      route: rt, z: num(r.z, 0, Z_MIN, zMax), dir: r.dir === -1 ? -1 : 1, minutes: num(r.minutes, 405, 0, 1e9), km: num(r.km, 0, 0, 1e9), done: num(r.done, 0, 0, 1e9), played: r.played === true,
+      seen: (Array.isArray(r.seen) ? r.seen : []).filter(i => ALL_MARKS.some(l => l.id === i)), job: ok ? { ...j, route: rt, goods: String(j.goods).slice(0, 40), urgent: !!j.urgent } : null,
       set: { sound: r.set?.sound !== false, assist: r.set?.assist !== false, quality: ['low', 'auto', 'high'].includes(r.set?.quality) ? r.set.quality : 'auto', cam: r.set?.cam === 1 ? 1 : 0 }
     };
   }
-  return { clamp, lerp, smooth, wrap, hash, noise, fbm, M_PER_KM, ALT, TOWNS, town, KM_MAX, Z_END, Z_MIN, Z_MAX, profile, biome, REGION, BRIDGES, LANDMARKS, roadX, roadY, roadM, roadS, roadHead, lateral, curvature, ROAD_HALF, LANE, VIEW_Z, townFactor, ground, bridgeAt, railAt, edgeLimit, speedLimit, HOLE_CELL, SAFE, holeCluster, potholes, holeHit, VEHICLES, UPGRADES, UP_MAX, FUEL_PRICE, spec, createCar, step, jobs, settle, levelOf, xpFor, KEY, normalize };
+  return { clamp, lerp, smooth, wrap, hash, noise, fbm, M_PER_KM, ALT, ROUTES, use, within, get route() { return route; }, get SEA() { return SEA; }, get TOWNS() { return TOWNS; }, get KM_MAX() { return KM_MAX; }, get Z_END() { return Z_END; }, get Z_MAX() { return Z_MAX; }, get BRIDGES() { return BRIDGES; }, get LANDMARKS() { return LANDMARKS; }, ALL_MARKS, town, Z_MIN, fogAt, coastal, jobsAt, profile, biome, REGION, roadX, roadY, roadM, roadS, roadHead, lateral, curvature, ROAD_HALF, LANE, VIEW_Z, townFactor, ground, bridgeAt, railAt, edgeLimit, speedLimit, HOLE_CELL, SAFE, holeCluster, potholes, holeHit, VEHICLES, UPGRADES, UP_MAX, FUEL_PRICE, spec, createCar, step, jobs, settle, levelOf, xpFor, KEY, normalize };
 });

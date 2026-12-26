@@ -5,6 +5,9 @@
   const col = h => new T.Color(h).convertSRGBToLinear();
   const dummy = new T.Object3D(), tmpC = new T.Color();
 
+  // three.js mencampur kabus selepas tone mapping, jadi warnanya lari daripada langit. Pindahkan ke sebelum.
+  for (const k of ['lambert', 'standard', 'basic']) { const L = T.ShaderLib[k === 'standard' ? 'physical' : k], f = '#include <fog_fragment>', m = '#include <tonemapping_fragment>'; for (const q of [L, T.ShaderLib[k]]) if (q.fragmentShader.indexOf(f) > q.fragmentShader.indexOf(m)) q.fragmentShader = q.fragmentShader.replace(f, '').replace(m, f + '\n' + m); }
+
   // Gabung beberapa bentuk jadi satu geometri berwarna.
   function merge(parts) {
     const P = [], N = [], K = [];
@@ -92,10 +95,10 @@
     const lamp = new T.SpotLight(0xfff0cc, 0, 110, .5, .6, 1); scene.add(lamp, lamp.target);
 
     // Langit
-    const skyU = { top: { value: new T.Color() }, hor: { value: new T.Color() }, sunD: { value: new T.Vector3(0, 1, 0) }, sunC: { value: new T.Color() }, cloud: { value: .3 }, cc: { value: new T.Color() }, star: { value: 0 }, time: { value: 0 } };
+    const skyU = { top: { value: new T.Color() }, hor: { value: new T.Color() }, sunD: { value: new T.Vector3(0, 1, 0) }, sunC: { value: new T.Color() }, cloud: { value: .3 }, cc: { value: new T.Color() }, haze: { value: 0 }, star: { value: 0 }, time: { value: 0 } };
     const sky = new T.Mesh(new T.SphereGeometry(7000, 32, 20), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, uniforms: skyU, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunD,sunC,cc;uniform float cloud,star,time;
+      fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunD,sunC,cc;uniform float cloud,star,time,haze;
       float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.;a*=.5;}return s;}
@@ -103,6 +106,7 @@
       c+=sunC*(pow(s,900.)*3.+pow(s,24.)*.28+pow(s,5.)*.12);
       if(v.y>.01){vec2 p=v.xz/(v.y+.12)*1.5+time*.004;float q=fb(p),e=fb(p+sunD.xz*.12);float a=smoothstep(.72-cloud*.45,.98-cloud*.4,q)*smoothstep(.01,.16,v.y);vec3 k=cc*(1.05-.55*smoothstep(.45,.9,e))+sunC*pow(s,6.)*.25;c=mix(c,k,a*.92);
       if(star>0.){vec2 g=floor(v.xz/(v.y+.3)*260.);c+=vec3(step(.9975,h(g))*star*(1.-a));}}
+      c=mix(c,hor,clamp(haze*1.25-y*.25,0.,1.));
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <encodings_fragment>
@@ -148,7 +152,7 @@
       for (let i = 0; i <= nz; i++) { const z = z0 + i * CH / nz, k = 1 / Math.cos(C.roadHead(z)), x = C.roadX(z), tf = C.townFactor(z), kk = z / C.M_PER_KM, pal = PAL[C.biome(kk + (hash(i, id) - .5) * 2)], co = C.profile(kk).coast;
         for (let j = 0; j < W; j++) { const d = OFF[j], y = C.ground(d, z), q = (i * W + j), wx = x + d * k; P[q * 3] = wx; P[q * 3 + 1] = y; P[q * 3 + 2] = z; const a = Math.abs(d);
           tmpC.copy(pal[0]).lerp(pal[1], C.noise(wx * .03, z * .03)); if (a < 10) tmpC.lerp(shoulder, .75); else if (a < 30 && tf > .3) tmpC.lerp(pave, tf * .9); if (a > 120) tmpC.lerp(far, smooth((a - 120) / 300) * .8);
-          if (co > .3 && d > 28) tmpC.lerp(sand, co * smooth((d - 28) / 14)); if (pr.side > .5 && d < -11 && d > -30) tmpC.lerp(dirt, .55);
+          if (co > .3 && d * C.SEA > 28) tmpC.lerp(sand, co * smooth((a - 28) / 14)); if (pr.side > .5 && d < -11 && d > -30) tmpC.lerp(dirt, .55);
           K[q * 3] = tmpC.r; K[q * 3 + 1] = tmpC.g; K[q * 3 + 2] = tmpC.b; if (i < nz && j < W - 1) I.push(q, q + W, q + 1, q + 1, q + W, q + W + 1); } }
       const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.BufferAttribute(P, 3)); lg.setAttribute('color', new T.BufferAttribute(K, 3)); lg.setIndex(I); lg.computeVertexNormals(); keep(new T.Mesh(lg, M.land)).receiveShadow = true;
       const rh = C.ROAD_HALF; keep(strip(z0, z1, rh, -rh, 0, 0, pr.curve > .5 ? M.solid : M.road, 4)).receiveShadow = true;
@@ -165,7 +169,7 @@
       // Tumbuhan
       const put = (geo, list) => { if (!list.length) return; const im = new T.InstancedMesh(geo, M.prop, list.length); list.forEach(([d, z, s, r, lift = 0], i) => { const x = C.roadX(z) + d / Math.cos(C.roadHead(z)); dummy.position.set(x, C.ground(d, z) + lift, z); dummy.rotation.set(0, r, 0); dummy.scale.setScalar(s); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }); im.castShadow = true; im.frustumCulled = false; im.userData.d = list; g.add(im); };
       const L = { pokok: [], rimba: [], pain: [], semak: [], kelapa: [], sawit: [], pisang: [], rumah: [], gerai: [], kubis: [] }; let rn = 0; const rnd = () => hash(id * 1.37 + (++rn) * .731, rn * 2.17);
-      const free = (d, z) => { const a = Math.abs(d), tf = C.townFactor(z); if (d > 0 && z > C.VIEW_Z - 30 && z < C.VIEW_Z + 210) return d < 300 && C.ground(d, z) < C.roadY(z) - 16; return a > 9.5 + tf * 26 && !C.BRIDGES.some(b => Math.abs(z - b.z) < b.half + 16 && C.ground(d, z) < C.roadY(b.z) - 4) && !(C.profile(z / 60).coast > .3 && d > 40); };
+      const free = (d, z) => { const a = Math.abs(d), tf = C.townFactor(z); if (C.route === 'pan' && d > 0 && z > C.VIEW_Z - 30 && z < C.VIEW_Z + 210) return d < 300 && C.ground(d, z) < C.roadY(z) - 16; return a > 9.5 + tf * 26 && !C.BRIDGES.some(b => Math.abs(z - b.z) < b.half + 16 && C.ground(d, z) < C.roadY(b.z) - 4) && !(C.profile(z / 60).coast > .3 && d * C.SEA > 40); };
       const spread = (type, n, d0, d1, s0, s1, bias = 1.7) => { for (let i = 0; i < n; i++) { const s = rnd() < .5 ? -1 : 1, d = s * lerp(d0, d1, Math.pow(rnd(), bias)), z = z0 + rnd() * CH; if (free(d, z)) L[type].push([d, z, lerp(s0, s1, rnd()), rnd() * 6.28]); } };
       if (bi === 'bandar') { spread('kelapa', 26, 10, 90, .8, 1.25); spread('pokok', 22, 14, 160, .6, 1); spread('semak', 24, 9, 60, .7, 1.4); spread('rumah', 5, 30, 90, .9, 1.1, 1); }
       if (bi === 'kampung') { spread('pokok', 44, 14, 220, .7, 1.25); spread('kelapa', 14, 11, 80, .8, 1.2); spread('pisang', 22, 9.5, 45, .8, 1.4); spread('semak', 34, 9, 80, .7, 1.5); spread('rumah', 4, 22, 70, .9, 1.1, 1); }
@@ -182,6 +186,8 @@
       for (let i = Math.floor(z0 / C.HOLE_CELL); i < z1 / C.HOLE_CELL; i++) { const c = C.holeCluster(i); if (!c || !c.bad || c.z < z0 || c.z >= z1 || hash(i, 41) > .4) continue; for (const dir of [1, -1]) { const z = c.z + 11 - dir * 52; if (C.townFactor(z) < .02 && !C.bridgeAt(z)) board(g, own, z, dir, [['AWAS'], ['JALAN ROSAK']], 2.9, 1.5, 256, 132, '#c2570c'); } }
       // Papan tanda jarak
       const sz = z0 + 80; if (id % 4 === 0 && C.townFactor(sz) < .1 && sz > 0 && sz < C.Z_END) for (const dir of [1, -1]) { const list = C.TOWNS.filter(t => (t.z - sz) * dir > 0).sort((a, b) => Math.abs(a.z - sz) - Math.abs(b.z - sz)); const show = list.slice(0, 2); if (list.length > 2) show.push(list[list.length - 1]); if (show.length) board(g, own, sz + dir * 20, dir, show.map(t => [t.name.split(',')[0], String(Math.round(Math.abs(t.z - sz) / 60))]), 5.2, 2.7); }
+      const warn = (km, dir, lines) => { const z = km * 60; if (z >= z0 && z < z1) board(g, own, z, dir, lines, 3.4, 1.7, 256, 128, '#c2570c'); }, fz = C.ROUTES[C.route].fog; warn(fz[0] + 2, 1, [['KABUS TEBAL'], ['PASANG LAMPU']]); warn(fz[3] - 2, -1, [['KABUS TEBAL'], ['PASANG LAMPU']]);
+      if (C.route === 'crocker') { warn(51, 1, [['CERUN CURAM'], ['GEAR RENDAH']]); warn(92, -1, [['CERUN CURAM'], ['GEAR RENDAH']]); warn(73, 1, [['CERUN CURAM'], ['GEAR RENDAH']]); warn(71, -1, [['CERUN CURAM'], ['GEAR RENDAH']]); }
       for (const t of C.TOWNS) if (t.z >= z0 && t.z < z1) townBuild(g, own, t);
       scene.add(g); return g;
     }
@@ -195,7 +201,7 @@
       const y = C.roadY(t.z), big = t.id === 'kk' || t.id === 'tawau';
       for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { if (i === 4 && s > 0) continue; const z = t.z - 72 + i * 18, k = Math.floor(hash(i + s * 3, t.km) * 8), h = 7.4 + (hash(i, t.km + s) > .6 ? 2.6 : 0), m = new T.Mesh(unit, [M.white, M.white, M.roof, M.white, M.shops[k], M.shops[k]]); m.scale.set(15, h, 9.4); place(m, s * 23, z, C.roadY(z) + h / 2 - .4, s > 0 ? -Math.PI / 2 : Math.PI / 2); m.scale.set(15.6, h, 10); m.castShadow = m.receiveShadow = true; g.add(m);
         const aw = new T.Mesh(unit, M.roof); aw.scale.set(15.6, .16, 2.2); place(aw, s * 17.2, z, C.roadY(z) + 3.1, s > 0 ? -Math.PI / 2 : Math.PI / 2); aw.castShadow = true; g.add(aw); }
-      if (big) for (let i = 0; i < 9; i++) { const h = 26 + hash(i, 9 + t.km) * 44, w = 15 + hash(i, 4) * 10, m = new T.Mesh(unit, [M.tower, M.tower, M.white, M.white, M.tower, M.tower]); m.scale.set(w, h, w); place(m, -(52 + (i % 3) * 32), t.z - 130 + i * 30, y + h / 2 - 2); g.add(m); }
+      if (big) for (let i = 0; i < 9; i++) { const h = 26 + hash(i, 9 + t.km) * 44, w = 15 + hash(i, 4) * 10, m = new T.Mesh(unit, [M.tower, M.tower, M.white, M.white, M.tower, M.tower]); m.scale.set(w, h, w); place(m, -C.SEA * (52 + (i % 3) * 32), t.z - 130 + i * 30, y + h / 2 - 2); g.add(m); }
       // Stesen minyak di kiri (arah Tawau)
       const roof = new T.Mesh(unit, M.white); roof.scale.set(10, .7, 13); place(roof, 17, t.z, y + 5.2); roof.castShadow = true; g.add(roof); const tr = new T.Mesh(unit, M.bay); tr.scale.set(10.1, .25, 13.1); place(tr, 17, t.z, y + 5.1); g.add(tr);
       for (const dz of [-4, 4]) { const p = new T.Mesh(unit, M.steel); p.scale.set(.4, 5, .4); place(p, 17, t.z + dz, y + 2.4); g.add(p); const q = new T.Mesh(unit, M.roof); q.scale.set(.9, 1.7, 1.2); place(q, 15.4, t.z + dz, y + .8); g.add(q); }
@@ -207,6 +213,7 @@
       for (const dir of [1, -1]) { const z = t.z - dir * 98, gy = C.roadY(z), tex = signTex([['SELAMAT DATANG'], [t.name.toUpperCase()]], 1024, 224), m = new T.Mesh(new T.PlaneGeometry(13, 2.8), new T.MeshLambertMaterial({ map: tex })); own.push(m.geometry, tex, m.material); place(m, 0, z, gy + 7.4, dir > 0 ? Math.PI : 0); g.add(m); const b = new T.Mesh(unit, M.steel); b.scale.set(15, 2.9, .3); place(b, 0, z + dir * .2, gy + 7.4); b.castShadow = true; g.add(b); for (const s of [-1, 1]) { const p = new T.Mesh(unit, M.steel); p.scale.set(.5, 9, .5); place(p, s * 7.3, z + dir * .2, gy + 4.3); g.add(p); } }
     }
     function drop(id) { const g = chunks.get(id); scene.remove(g); g.userData.own.forEach(o => o.dispose()); g.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); chunks.delete(id); }
+    const clear = () => { for (const i of [...chunks.keys()]) drop(i); };
     let reach = 1100, budget = 1;
     function stream(z, dir, all) {
       const a = Math.floor((z - (dir > 0 ? 170 : reach)) / CH), b = Math.floor((z + (dir > 0 ? reach : 170)) / CH), want = []; for (let i = a; i <= b; i++) if (!chunks.has(i)) want.push(i);
@@ -227,19 +234,19 @@
       const ang = (hour - 6) / 12 * Math.PI, up = Math.sin(ang); sunDir.set(-Math.cos(ang) * -.75, Math.max(up, .12), .45).normalize(); skyU.sunD.value.set(Math.cos(ang) * .75, up, .55).normalize(); sunDir.x = Math.cos(ang) * .75; sunDir.normalize();
       const low = 1 - smooth(up * 2.2); skyU.sunC.value.set(1, lerp(.93, .55, low), lerp(.78, .25, low)).multiplyScalar(day * (1 - w.cloud * .8)); sun.color.setRGB(1, lerp(.95, .66, low), lerp(.84, .4, low));
       sun.intensity = 2.15 * day * (1 - w.cloud * .72) * (1 - fogLocal * .6) + .12; hemi.intensity = .16 + day * (.85 - w.cloud * .2); hemi.color.copy(skyU.top.value).lerp(cA.setRGB(1, 1, 1), .55); hemi.groundColor.set(col('#6f7a4c')); skyU.cloud.value = .15 + w.cloud * .85; skyU.cc.value.setRGB(1, lerp(1, .8, low), lerp(1, .68, low)).multiplyScalar((.05 + day * .95) * (1 - w.cloud * .4)); skyU.star.value = 1 - smooth(day * 4); skyU.time.value += dt;
-      const vis = lerp(lerp(reach * .97, 420, w.rain * .7), 95, fogLocal); scene.fog.far = vis; scene.fog.near = lerp(vis * .12, 4, fogLocal);
-      const haze = clamp(.24 + w.cloud * .45 + fogLocal, 0, 1); kin.material.color.setScalar(1 - haze); kin.material.emissive.copy(hor).multiplyScalar(haze); kin.visible = Math.abs(focus.z - KZ) < 6200;
+      const base = lerp(reach * .97, 420, w.rain * .7), vis = base * Math.pow(62 / base, fogLocal); scene.fog.far = vis; scene.fog.near = lerp(vis * .12, 1, fogLocal); skyU.haze.value = smooth(fogLocal * 1.3);
+      const haze = clamp(.24 + w.cloud * .45 + fogLocal, 0, 1); kin.material.color.setScalar(1 - haze); kin.material.emissive.copy(hor).multiplyScalar(haze); kin.visible = C.route === 'pan' && Math.abs(focus.z - KZ) < 6200;
       const mist = clamp(w.rain * .4 + (w.wet || 0) * .6, 0, 1); M.water.opacity = clamp((w.wet || 0) * 1.6, 0, .9); M.road.roughness = M.solid.roughness = lerp(.92, .38, mist); M.road.color.setScalar(lerp(1, .62, mist)); M.solid.color.copy(M.road.color);
       sun.position.copy(focus).addScaledVector(sunDir, 180); sun.target.position.copy(focus); sky.position.copy(cam.position);
-      const km = focus.z / 60; sea.visible = km < 24 || km > 528; sea.position.set(focus.x, km < 24 ? -.6 : -.6, focus.z); seaTex.offset.set(focus.x / 34.6 + skyU.time.value * .01, -focus.z / 34.6);
-      const night = 1 - smooth(day * 1.6); lamp.intensity = Math.max(night, fogLocal * .5) * 3.2; return { night, day };
+      sea.visible = C.coastal(focus.z); sea.position.set(focus.x, -.6, focus.z); seaTex.offset.set(focus.x / 34.6 + skyU.time.value * .01, -focus.z / 34.6);
+      const night = 1 - smooth(day * 1.6); lamp.intensity = Math.max(night, fogLocal * .7) * 3.2; return { night, day };
     }
     function raining(amount, dt, v) { rain.visible = amount > .02; if (!rain.visible) return; rainM.opacity = amount * .5; rain.position.copy(cam.position); for (let i = 0; i < RN; i++) { rv[i] = (rv[i] + dt * 26) % 20; const y = 10 - rv[i]; rp[i * 6 + 1] = y; rp[i * 6 + 4] = y + .75; } rg.attributes.position.needsUpdate = true; }
 
     let q = 'auto', ratio = 1, W = 0, H = 0;
     function resize() { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; R.setPixelRatio(ratio); R.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 74 : 58; cam.updateProjectionMatrix(); }
     function quality(k) { q = k; const lo = k === 'low'; ratio = Math.min(devicePixelRatio || 1, lo ? 1 : k === 'high' ? 2 : 1.5); reach = lo ? 620 : k === 'high' ? 1500 : 1100; if (R.shadowMap.enabled === lo) { R.shadowMap.enabled = sun.castShadow = !lo; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); } resize(); }
-    return { T, R, scene, cam, lamp, M, GEO, stream, build, atmosphere, raining, resize, quality, setRatio(r) { ratio = r; resize(); }, get ratio() { return ratio; }, carModel, chunks, col, render() { R.render(scene, cam); } };
+    return { clear, T, R, scene, cam, lamp, M, GEO, stream, build, atmosphere, raining, resize, quality, setRatio(r) { ratio = r; resize(); }, get ratio() { return ratio; }, carModel, chunks, col, render() { R.render(scene, cam); } };
   }
   root.World = { create };
 })(window);
