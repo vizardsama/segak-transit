@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ms"><head><meta charset="utf-8">
+<title>Jalan Raya Borneo</title>
+<meta name="claude:search" content="Game memandu 3D di Sabah, dari Kota Kinabalu merentas Kundasang, Ranau, Telupid dan Lahad Datu ke Tawau. Pemain hantar barang antara bandar, elak lubang jalan dan kerbau, isi minyak serta naik taraf kenderaan. Low-poly 3D driving and delivery game, seperti simulator lori ringan.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a3f8f">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:dark;--sign:#0a4aa3;--deep:#062a61;--yel:#ffcb1f;--ink:#fff;--soft:#cfe0fb;--tar:#1c2126;--bad:#ff6b4a;--ok:#6fdc8c}
+*{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%;overflow:hidden;background:#8fb7d6;font:500 16px/1.45 Overpass,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button:focus-visible{outline:3px solid var(--yel);outline-offset:3px}button:disabled{opacity:.45;cursor:default}
+h1,h2,h3,p{margin:0}[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.sign{background:var(--sign);border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 3px var(--sign),0 10px 30px #0004}
+/* menu */
+#menu{position:fixed;inset:0;display:flex;align-items:center;overflow:auto;padding:max(20px,env(safe-area-inset-top)) max(clamp(18px,6vw,84px),env(safe-area-inset-left)) max(20px,env(safe-area-inset-bottom));background:linear-gradient(90deg,#06224d99,#06224d33 55%,transparent)}
+#menu>div{width:min(440px,100%);margin:auto 0}
+.gantry{padding:22px 24px 18px}.gantry h1{font-weight:900;font-size:clamp(38px,8vw,54px);line-height:.98;letter-spacing:-.02em}
+.gantry p{margin-top:12px;font-weight:700;font-size:18px;display:flex;justify-content:space-between;gap:12px;border-top:2px solid #ffffff66;padding-top:10px}
+.go{width:100%;margin-top:18px;min-height:62px;padding:8px 22px;border-radius:12px;background:var(--yel);color:#17202b;font-weight:900;font-size:22px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 8px 24px #0004}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.plain{min-height:50px;padding:6px 14px;border-radius:10px;background:var(--deep);font-weight:700}.plain:hover{background:#0a3a83}.go:hover{background:#ffd84f}
+.prof{margin-top:14px;font-weight:700;text-shadow:0 1px 6px #000a}
+/* hud */
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#hud button{pointer-events:auto}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+#trip{padding:9px 14px 8px;width:min(320px,56vw)}#trip b{display:block;font-weight:900;font-size:19px;line-height:1.15}#trip .l{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-variant-numeric:tabular-nums}
+.bar{height:7px;border-radius:9px;background:#0005;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;width:100%;background:var(--yel);transform-origin:left}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:8px}.btns{display:flex;gap:6px}
+.btns button,.chip{background:#0b1a2ecc;border-radius:10px;min-height:44px;padding:6px 13px;font-weight:700;display:flex;align-items:center}
+.chip{min-height:0;font-variant-numeric:tabular-nums}
+#ahead{width:104px;height:132px;background:#0b1a2ecc;border-radius:12px}
+#toast{position:absolute;top:24%;left:50%;transform:translateX(-50%);text-align:center;width:min(560px,90vw);font-weight:900;font-size:clamp(20px,3.6vw,30px);line-height:1.15;text-shadow:0 2px 10px #000b;transition:opacity .3s;opacity:0}#toast small{display:block;font-size:16px;font-weight:700;margin-top:3px}
+#dash{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:#0b1a2edd;border-radius:16px;padding:8px 18px}
+#dash .spd{text-align:center;line-height:1;width:84px}#spd{font-weight:900;font-size:46px;font-variant-numeric:tabular-nums;display:block}.over #spd{color:var(--bad)}
+#lim{width:50px;height:50px;border-radius:50%;background:#fff;border:6px solid #d3202a;color:#111;font-weight:900;font-size:19px;display:grid;place-items:center;flex:none}
+#dash .g{width:112px;font-size:14px;font-weight:700}#dash .g div+span{display:block;margin-top:5px}
+#stop{position:absolute;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 94px);transform:translateX(-50%);background:var(--yel);color:#17202b;font-weight:900;font-size:19px;border-radius:12px;min-height:54px;padding:8px 24px;box-shadow:0 8px 24px #0005;white-space:nowrap}
+.pad{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));display:none;gap:10px}.pad button{width:78px;height:86px;border-radius:16px;background:#0b1a2eb8;border:2px solid #ffffff55;font-weight:900;display:grid;place-items:center;touch-action:none;font-size:15px}.pad svg{width:30px;height:30px;display:block}.pad button.on{background:var(--yel);color:#17202b}
+#pl{left:max(14px,env(safe-area-inset-left))}#pr{right:max(14px,env(safe-area-inset-right))}
+.touch .pad{display:flex}
+/* panel */
+#panel{position:fixed;inset:0;display:grid;place-items:center;background:#04142ecc;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));overflow:auto}
+#card{width:min(760px,100%);background:#0b2a58;border-radius:16px;overflow:hidden;box-shadow:0 20px 60px #0007}
+#card header{background:var(--sign);padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}#card h2{font-weight:900;font-size:clamp(24px,5vw,32px);line-height:1.05}#card header p{color:var(--soft);font-weight:700}
+#close{background:#fff;color:var(--sign);font-weight:900;border-radius:10px;min-height:46px;padding:4px 18px;flex:none}
+#tabs{display:flex;background:var(--deep)}#tabs button{flex:1;min-height:48px;background:none;font-weight:700;border-bottom:4px solid transparent}#tabs button[aria-selected=true]{border-color:var(--yel)}
+#body{padding:16px 20px 20px;max-height:min(62dvh,560px);overflow:auto}
+.it{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid #ffffff26}.it:last-child{border:0}.it b{font-weight:900;font-size:18px}.it p{color:var(--soft)}
+.it button,.act{background:var(--yel);color:#17202b;font-weight:900;border-radius:10px;min-height:46px;padding:4px 16px;flex:none}.it button.alt{background:#fff;color:var(--sign)}
+#body h3{font-weight:900;font-size:19px;margin:14px 0 2px}#body h3:first-child{margin-top:0}.note{color:var(--soft);margin-top:10px}
+#map{width:100%;display:block;border-radius:10px}#msg{min-height:22px;font-weight:700;color:var(--yel);padding:0 20px 12px;background:#0b2a58}
+.big{font-weight:900;font-size:clamp(40px,9vw,60px);line-height:1}
+@media(max-width:720px){#dash{padding:6px 12px;gap:10px}#dash .g{width:84px}#spd{font-size:36px}#dash .spd{width:62px}#lim{width:42px;height:42px;font-size:16px;border-width:5px}#ahead{width:80px;height:104px}.btns button{padding:6px 10px}
+.touch #dash{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 98px)}.touch #stop{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 178px)}}
+@media(max-height:460px){.touch .pad button{width:70px;height:70px}#ahead{height:84px;width:84px}#toast{top:16%}#menu>div{padding-block:8px}.touch #dash{bottom:10px}.touch #stop{bottom:88px}}
+@media(max-width:560px){.top{flex-direction:column-reverse}.right{display:contents}.btns{order:3}.chip{order:2;position:absolute;right:max(14px,env(safe-area-inset-right));margin-top:7px;top:max(12px,env(safe-area-inset-top));font-size:14px;padding:6px 9px}#ahead{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 54px);right:14px}#trip{width:calc(100vw - 130px)}#toast{top:27%}#tabs button{font-size:14px;padding:4px}}
+@media(max-width:380px){.pad button{width:70px}.btns button{padding:6px 8px;font-size:14px}}
+@media(max-height:460px){#card header{padding:8px 20px}#body{padding-block:8px;max-height:calc(100dvh - 160px)}.gantry{padding:12px 20px 10px}.gantry h1{font-size:34px}.gantry p{margin-top:6px;padding-top:6px}.go{min-height:52px;margin-top:12px}#toast{top:30%;font-size:20px}}
+</style></head><body>
+<canvas id="view" aria-label="Pemandangan jalan raya Sabah dari belakang kenderaan"></canvas>
+<section id="menu"><div>
+ <div class="gantry sign"><h1>Jalan Raya Borneo</h1><p><span>Kota Kinabalu ke Tawau</span><span>550 km</span></p></div>
+ <button class="go" id="play"><span id="playT">Mula memandu</span><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4l14 8-14 8z"/></svg></button>
+ <div class="row"><button class="plain" id="mGuide">Panduan</button><button class="plain" id="mSet">Tetapan</button></div>
+ <p class="prof" id="prof"></p></div></section>
+<section id="hud" hidden>
+ <div class="top"><div><div id="trip" class="sign"><b id="tTo"></b><div class="l"><span id="tKm"></span><span id="tTime"></span></div><div class="bar" id="tBarW"><i id="tBar"></i></div></div></div>
+ <div class="right"><div class="btns"><button id="bMap">Peta</button><button id="bCam">Kamera</button><button id="bMenu">Menu</button></div><div class="chip" id="cash"></div><canvas id="ahead" aria-label="Bentuk jalan di hadapan"></canvas></div></div>
+ <div id="toast" role="status"></div>
+ <button id="stop" hidden></button>
+ <div id="dash"><div id="lim">90</div><div class="spd"><span id="spd">0</span>km/j</div><div class="g"><span>Minyak</span><div class="bar"><i id="gF"></i></div><span>Keadaan</span><div class="bar"><i id="gC"></i></div></div></div>
+ <div class="pad" id="pl"><button data-k="left" aria-label="Stereng kiri"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M17 4v16L5 12z"/></svg></button><button data-k="right" aria-label="Stereng kanan"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l12-8z"/></svg></button></div>
+ <div class="pad" id="pr"><button data-k="brake">Brek</button><button data-k="gas">Minyak</button></div>
+</section>
+<section id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="pT"><div id="card"><header><div><h2 id="pT"></h2><p id="pS"></p></div><button id="close">Tutup</button></header><div id="tabs" role="tablist"></div><div id="body"></div><div id="msg" role="status"></div></div></section>
+<script src="three.min.js"></script><script src="core.js"></script><script src="world.js"></script><script src="game.js"></script>
+</body></html>
